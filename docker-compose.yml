@@ -2,7 +2,7 @@ x-service-env: &service-env
   DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://banking:banking@postgres:5432/banking}
   KAFKA_BOOTSTRAP_SERVERS: ${KAFKA_BOOTSTRAP_SERVERS:-kafka:9092}
   REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
-  JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+  JWT_SECRET: ${JWT_SECRET:-change-me-in-production-min-32-bytes}
   JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
   RATE_LIMIT_PER_MINUTE: ${RATE_LIMIT_PER_MINUTE:-120}
   FRAUD_THRESHOLD: ${FRAUD_THRESHOLD:-0.85}

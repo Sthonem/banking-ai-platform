@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://banking:banking@localhost:5432/banking"
     kafka_bootstrap_servers: str = "localhost:29092"
     redis_url: str = "redis://localhost:6379/0"
-    jwt_secret: str = "dev-secret"
+    jwt_secret: str = "dev-only-secret-change-me-in-production"
     jwt_algorithm: str = "HS256"
     rate_limit_per_minute: int = 120
     fraud_threshold: float = 0.85
