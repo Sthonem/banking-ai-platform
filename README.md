@@ -104,7 +104,7 @@ simulated alert.
 - Pydantic event envelopes with `event_id`, `event_type`, `occurred_at`, and `correlation_id`.
 - Consumer retry and dead-letter publishing to `<topic>.dlq`.
 - Consumer idempotency through the `processed_events` table.
-- Gateway upstream timeout and retry behavior.
+- Gateway upstream timeouts, with up to three attempts. A `POST` or `PATCH` is sent again only when the connection never opened, so the gateway itself never duplicates a payment.
 - Correlation ID propagation through HTTP and Kafka.
 
 ## Notes

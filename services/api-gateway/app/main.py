@@ -16,6 +16,8 @@ settings = get_settings()
 redis_client = redis.from_url(settings.redis_url, decode_responses=True)
 ONBOARDING_URL = os.getenv("ONBOARDING_URL", "http://localhost:8001")
 TRANSACTION_URL = os.getenv("TRANSACTION_URL", "http://localhost:8002")
+MAX_ATTEMPTS = 3
+IDEMPOTENT_METHODS = {"GET", "HEAD", "OPTIONS", "PUT", "DELETE"}
 PUBLIC_PATHS = {"/health", "/onboarding/auth/login", "/docs", "/openapi.json", "/metrics"}
 
 
@@ -42,9 +44,12 @@ async def proxy(request: Request, base_url: str, prefix: str) -> Response:
     body = await request.body()
     headers = {key: value for key, value in request.headers.items() if key.lower() != "host"}
     headers["x-correlation-id"] = getattr(request.state, "correlation_id", "")
-    last_error: Exception | None = None
+    last_error: httpx.HTTPError | None = None
     async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=2.0)) as client:
-        for attempt in range(3):
+        for attempt in range(1, MAX_ATTEMPTS + 1):
+            # After a 5xx or a timeout a POST may already have been committed upstream, and sending it
+            # again would create a second transaction. Only a connection that never opened is safe.
+            resend = request.method in IDEMPOTENT_METHODS
             try:
                 upstream = await client.request(
                     request.method,
@@ -53,20 +58,23 @@ async def proxy(request: Request, base_url: str, prefix: str) -> Response:
                     content=body,
                     headers=headers,
                 )
-                if upstream.status_code < 500:
-                    break
             except httpx.HTTPError as exc:
                 last_error = exc
-            await asyncio.sleep(0.1 * (attempt + 1))
-        else:
-            if last_error:
-                raise HTTPException(status_code=502, detail=f"Upstream unavailable: {last_error}") from last_error
-            raise HTTPException(status_code=502, detail="Upstream returned repeated server errors")
-    return Response(
-        content=upstream.content,
-        status_code=upstream.status_code,
-        media_type=upstream.headers.get("content-type"),
-    )
+                resend = resend or isinstance(exc, (httpx.ConnectError, httpx.ConnectTimeout))
+            else:
+                if upstream.status_code < 500:
+                    return Response(
+                        content=upstream.content,
+                        status_code=upstream.status_code,
+                        media_type=upstream.headers.get("content-type"),
+                    )
+                last_error = None
+            if not resend or attempt == MAX_ATTEMPTS:
+                break
+            await asyncio.sleep(0.1 * attempt)
+    if last_error:
+        raise HTTPException(status_code=502, detail=f"Upstream unavailable: {last_error}") from last_error
+    raise HTTPException(status_code=502, detail="Upstream returned a server error")
 
 
 def auth_guard(request: Request) -> dict | None:

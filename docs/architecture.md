@@ -13,7 +13,7 @@
 │                                                                             │
 │  • JWT verification (public routes bypassed)                                │
 │  • Redis-backed rate limiting (per IP per path, 120 req/min)                │
-│  • Upstream retry (3 attempts, 502 on failure)                              │
+│  • Upstream retry (3 attempts, then 502; POST only if it never connected)   │
 │  • x-correlation-id injection                                               │
 └──────────────────────┬──────────────────────┬───────────────────────────────┘
                        │ /onboarding/*         │ /transactions/*

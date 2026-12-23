@@ -49,7 +49,7 @@
 - `docs/architecture.md`: full ASCII component and flow diagram.
 - `docs/architecture-runbook.md`: Mermaid diagram, service responsibility table, startup order.
 - CI pipeline: ruff lint + compileall + pytest + docker compose config validation.
-- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), artifact contract.
+- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), artifact contract, registration and login, access tokens, gateway retry rules.
 
 ## Remaining User Actions
 
@@ -61,4 +61,6 @@
 - Single PostgreSQL instance shared across all services (production would use per-service DBs).
 - Alert service logs simulated notifications; no real email/SMS integration.
 - KYC confidence threshold (0.67) tuned for demo reliability, not production accuracy.
+- A transaction is committed before its `txn.created` event is published. If Kafka is down at that moment the client gets an error, the transaction exists, and no fraud score is computed (production would use a transactional outbox).
+- `POST /transactions` takes no idempotency key, so a client that retries after an error can still create a duplicate.
 - PaySim dataset not used; fraud model trains on synthetic data with realistic distributions.
