@@ -49,7 +49,7 @@
 - `docs/architecture.md`: full ASCII component and flow diagram.
 - `docs/architecture-runbook.md`: Mermaid diagram, service responsibility table, startup order.
 - CI pipeline: ruff lint + compileall + pytest + docker compose config validation, and the whole stack with the demo flow, first with the fallback scorer and then with a trained model.
-- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), trained model (alerts, reasons, alert rates, same features in training and service), artifact contract, registration and login, access tokens, customer isolation, gateway retry rules.
+- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), trained model (alerts, reasons, alert rates, same features in training and service), artifact contract, registration and login, access tokens, customer isolation, gateway retry rules, services without Kafka (waiting, dead letters, a new consumer).
 
 ## Remaining User Actions
 

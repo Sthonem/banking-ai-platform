@@ -104,6 +104,6 @@ Until a trained artifact exists, the runtime fallback scorer keeps the Kafka flo
 When everything stopped at once, for example because Docker was closed while the stack was running, ZooKeeper believes for
 up to 20 seconds that the old Kafka is still there. Kafka waits for that, so the next start takes longer.
 
-To restart everything, use `docker compose stop` and then `docker compose up -d`. `docker compose restart` keeps no order,
-so the services are back before Kafka and cannot reach it. Most of them stop. `alert-service` keeps running but receives
-nothing, and `docker compose up -d` alone does not repair that.
+`docker compose restart` keeps no order, so the services are back before Kafka. They try to reach it every three seconds,
+and the platform answers again after less than a minute. When Kafka stays away for more than two minutes, the four
+services that publish events stop, and `docker compose up -d` starts them again. `alert-service` goes on trying.

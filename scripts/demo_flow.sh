@@ -17,13 +17,13 @@ except (ValueError, KeyError):
 ' "$1"
 }
 
-echo "=== Wait for the platform (max 60s) ==="
+echo "=== Wait for the platform (max 2 min) ==="
 # As soon as the gateway reaches the onboarding service, a login without a body is answered with 422.
-for i in $(seq 1 30); do
+for i in $(seq 1 60); do
   CODE="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "${GATEWAY_URL}/onboarding/auth/login" || true)"
   if [ "${CODE}" = "422" ]; then
     break
-  elif [ "${i}" -eq 30 ]; then
+  elif [ "${i}" -eq 60 ]; then
     echo "No answer from ${GATEWAY_URL}. Is the stack up? See: docker compose ps -a" >&2
     exit 1
   fi

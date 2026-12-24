@@ -20,8 +20,9 @@ services:
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+    # Asks over TCP: on the very first start, a temporary server answers on the Unix socket only.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-banking}"]
+      test: ["CMD-SHELL", "pg_isready -h localhost -U ${POSTGRES_USER:-banking}"]
       interval: 10s
       timeout: 5s
       retries: 5

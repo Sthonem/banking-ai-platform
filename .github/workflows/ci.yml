@@ -63,6 +63,16 @@ jobs:
           docker stop $(docker compose ps -q)
           docker compose up -d
           bash scripts/demo_flow.sh
+      - name: Restart everything, which keeps no order, and look for the alert of the next payment
+        shell: bash
+        run: |
+          docker compose restart
+          ID="$(bash scripts/demo_flow.sh | tee /dev/stderr | sed -n 's/^Transaction: *//p')"
+          for i in $(seq 1 10); do
+            docker compose logs alert-service | grep "SIMULATED ALERT" | grep "${ID}" && exit 0
+            sleep 1
+          done
+          exit 1
       - name: Show the logs after a failure
         if: failure()
         run: |

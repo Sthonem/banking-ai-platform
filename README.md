@@ -130,8 +130,9 @@ CI runs the same steps on a clean machine for every push to `main`.
 ## Reliability Patterns
 
 - Pydantic event envelopes with `event_id`, `event_type`, `occurred_at`, and `correlation_id`.
-- Consumer retry and dead-letter publishing to `<topic>.dlq`.
-- Consumer idempotency through the `processed_events` table.
+- Consumer retry and dead-letter publishing to `<topic>.dlq`. A message is committed only when it is done, and a consumer that fails is replaced by a new one.
+- Idempotent fraud and KYC consumers through the `processed_events` table.
+- Services that wait for Kafka, so the containers can start in any order.
 - Gateway upstream timeouts, with up to three attempts. A `POST` or `PATCH` is sent again only when the connection never opened, so the gateway itself never duplicates a payment.
 - Correlation ID propagation through HTTP and Kafka.
 

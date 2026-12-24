@@ -98,6 +98,9 @@ an ordinary payment (a Shapley value).
 
 ## Failure Handling
 
-- Consumer errors are retried with backoff.
-- Exhausted messages are published to `<topic>.dlq`.
-- Duplicate events are skipped per `(event_id, consumer_name)`.
+- A message whose handler fails is tried three times in all. Then it is published to `<topic>.dlq`, like a message that is
+  not a valid event.
+- A consumer that cannot reach Kafka, or fails in another way, is replaced by a new one after three seconds.
+- A message is committed when it is done. A service that stops in the middle gets it again, so a message can come twice.
+  `fraud-ai-service` and `kyc-ai-service` skip duplicates per `(event_id, consumer_name)`, `alert-service` would repeat
+  the alert.
