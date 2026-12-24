@@ -25,18 +25,16 @@ Content-Type: application/json
 GET {{gateway}}/onboarding/users
 Authorization: Bearer {{token}}
 
-### Upload KYC document
+### Upload KYC document (put a JPEG or PNG next to this file as kyc.jpg)
 POST {{gateway}}/onboarding/users/{{user_id}}/documents
 Authorization: Bearer {{token}}
 Content-Type: multipart/form-data; boundary=KYCBOUNDARY
 
 --KYCBOUNDARY
-Content-Disposition: form-data; name="document"; filename="kyc.txt"
-Content-Type: text/plain
+Content-Disposition: form-data; name="document"; filename="kyc.jpg"
+Content-Type: image/jpeg
 
-Name: Demo Customer
-Date of Birth: 1990-01-01
-TC: 12345678901
+< ./kyc.jpg
 --KYCBOUNDARY--
 
 ### Create transaction

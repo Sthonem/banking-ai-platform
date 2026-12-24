@@ -48,12 +48,12 @@
 - `scripts/demo_flow.sh`: 6-step end-to-end flow (register → login → KYC upload → poll → transaction → poll fraud score).
 - `docs/architecture.md`: full ASCII component and flow diagram.
 - `docs/architecture-runbook.md`: Mermaid diagram, service responsibility table, startup order.
-- CI pipeline: ruff lint + compileall + pytest + docker compose config validation.
+- CI pipeline: ruff lint + compileall + pytest + docker compose config validation, and the whole stack with the demo flow.
 - Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), artifact contract, registration and login, access tokens, gateway retry rules.
 
 ## Remaining User Actions
 
-- Run `make train` to generate `models/fraud_isolation_forest.joblib` before the first `make demo`.
+- Optional: run `make train` to generate `models/fraud_isolation_forest.joblib`. The demo works without it, with the fallback scorer.
 - Capture Grafana / Zipkin screenshots for portfolio presentation after `make up && make demo`.
 
 ## Known Limitations (Intentional for Portfolio Scope)

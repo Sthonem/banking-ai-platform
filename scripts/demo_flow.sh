@@ -5,13 +5,39 @@ GATEWAY_URL="${GATEWAY_URL:-http://localhost:8080}"
 EMAIL="demo.$(date +%s)@example.com"
 PASSWORD="ChangeMe123!"
 
+# Prints one field of the JSON answer on stdin. Without it the demo cannot go on, so it stops and shows the answer.
+field() {
+  python3 -c '
+import json, sys
+answer = sys.stdin.read()
+try:
+    print(json.loads(answer)[sys.argv[1]])
+except (ValueError, KeyError):
+    sys.exit(f"Unexpected answer: {answer}")
+' "$1"
+}
+
+echo "=== Wait for the platform (max 60s) ==="
+# As soon as the gateway reaches the onboarding service, a login without a body is answered with 422.
+for i in $(seq 1 30); do
+  CODE="$(curl -s -m 5 -o /dev/null -w '%{http_code}' -X POST "${GATEWAY_URL}/onboarding/auth/login" || true)"
+  if [ "${CODE}" = "422" ]; then
+    break
+  elif [ "${i}" -eq 30 ]; then
+    echo "No answer from ${GATEWAY_URL}. Is the stack up? See: docker compose ps -a" >&2
+    exit 1
+  fi
+  sleep 2
+done
+
+echo ""
 echo "=== Step 1: Register demo user ==="
 USER_JSON="$(
   curl -sS -X POST "${GATEWAY_URL}/onboarding/users" \
     -H "content-type: application/json" \
     -d "{\"name\":\"Demo Customer\",\"email\":\"${EMAIL}\",\"password\":\"${PASSWORD}\"}"
 )"
-USER_ID="$(printf '%s' "${USER_JSON}" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+USER_ID="$(printf '%s' "${USER_JSON}" | field id)"
 echo "User registered: ${USER_ID}"
 
 echo ""
@@ -20,16 +46,17 @@ TOKEN="$(
   curl -sS -X POST "${GATEWAY_URL}/onboarding/auth/login" \
     -H "content-type: application/json" \
     -d "{\"email\":\"${EMAIL}\",\"password\":\"${PASSWORD}\"}" \
-    | python -c 'import json,sys; print(json.load(sys.stdin)["access_token"])'
+    | field access_token
 )"
 echo "Token obtained."
 
 echo ""
 echo "=== Step 3: Upload KYC document ==="
 # Minimal 1x1 white JPEG (no external dependency needed)
-TMPIMG="$(mktemp /tmp/kyc_doc_XXXXXX.jpg)"
-python - <<'PYEOF'
-import struct, zlib, os, sys
+TMPIMG="$(mktemp)"
+trap 'rm -f "${TMPIMG}"' EXIT
+python3 - "${TMPIMG}" <<'PYEOF'
+import sys
 
 # Minimal valid JPEG (SOI + APP0 + SOF0 + DHT + SOS + EOI for 1x1 white image)
 jpeg_bytes = bytes([
@@ -55,7 +82,7 @@ jpeg_bytes = bytes([
     0xE7,0xE8,0xE9,0xEA,0xF1,0xF2,0xF3,0xF4,0xF5,0xF6,0xF7,0xF8,0xF9,0xFA,0xFF,0xDA,
     0x00,0x08,0x01,0x01,0x00,0x00,0x3F,0x00,0xFB,0xD2,0x8A,0x28,0x03,0xFF,0xD9
 ])
-path = os.environ["TMPIMG"]
+path = sys.argv[1]
 with open(path, "wb") as f:
     f.write(jpeg_bytes)
 print(f"Created test JPEG at {path}")
@@ -66,8 +93,7 @@ KYC_JSON="$(
     -H "authorization: Bearer ${TOKEN}" \
     -F "document=@${TMPIMG};type=image/jpeg"
 )"
-KYC_RESULT_ID="$(printf '%s' "${KYC_JSON}" | python -c 'import json,sys; print(json.load(sys.stdin)["kyc_result_id"])')"
-rm -f "${TMPIMG}"
+KYC_RESULT_ID="$(printf '%s' "${KYC_JSON}" | field kyc_result_id)"
 echo "KYC queued: ${KYC_RESULT_ID}"
 
 echo ""
@@ -78,7 +104,7 @@ for i in $(seq 1 15); do
   KYC_STATUS="$(
     curl -sS "${GATEWAY_URL}/onboarding/kyc-results/${KYC_RESULT_ID}" \
       -H "authorization: Bearer ${TOKEN}" \
-      | python -c 'import json,sys; print(json.load(sys.stdin)["status"])'
+      | field status
   )"
   echo "  KYC status: ${KYC_STATUS} (attempt ${i}/15)"
   if [ "${KYC_STATUS}" != "pending" ]; then
@@ -86,8 +112,11 @@ for i in $(seq 1 15); do
   fi
 done
 
-if [ "${KYC_STATUS}" = "rejected" ]; then
-  echo "KYC rejected (demo image has no text — fallback OCR ran). Proceeding anyway."
+if [ "${KYC_STATUS}" = "pending" ]; then
+  echo "The KYC check did not finish. See: docker compose logs kyc-ai-service" >&2
+  exit 1
+elif [ "${KYC_STATUS}" = "rejected" ]; then
+  echo "KYC rejected, as expected: the demo image is blank, so the OCR finds no text. The transaction does not need it."
 fi
 
 echo ""
@@ -106,8 +135,8 @@ TXN_JSON="$(
       \"merchant_category\":\"cash\"
     }"
 )"
-printf '%s' "${TXN_JSON}" | python -m json.tool
-TXN_ID="$(printf '%s' "${TXN_JSON}" | python -c 'import json,sys; print(json.load(sys.stdin)["id"])')"
+TXN_ID="$(printf '%s' "${TXN_JSON}" | field id)"
+printf '%s' "${TXN_JSON}" | python3 -m json.tool
 
 echo ""
 echo "=== Step 6: Wait for fraud score (max 20s) ==="
@@ -117,18 +146,27 @@ for i in $(seq 1 10); do
     curl -sS "${GATEWAY_URL}/transactions/${TXN_ID}/fraud-scores" \
       -H "authorization: Bearer ${TOKEN}"
   )"
-  COUNT="$(printf '%s' "${SCORES}" | python -c 'import json,sys; print(len(json.load(sys.stdin)))')"
+  COUNT="$(printf '%s' "${SCORES}" | python3 -c '
+import json, sys
+scores = json.load(sys.stdin)
+print(len(scores)) if isinstance(scores, list) else sys.exit(f"Unexpected answer: {scores}")
+')"
   if [ "${COUNT}" -gt 0 ]; then
     echo "Fraud score received:"
-    printf '%s' "${SCORES}" | python -m json.tool
+    printf '%s' "${SCORES}" | python3 -m json.tool
     break
   fi
   echo "  Waiting for fraud score... (attempt ${i}/10)"
 done
+
+if [ "${COUNT}" -eq 0 ]; then
+  echo "No fraud score arrived. See: docker compose logs fraud-ai-service" >&2
+  exit 1
+fi
 
 echo ""
 echo "=== Demo complete ==="
 echo "User ID:      ${USER_ID}"
 echo "KYC Result:   ${KYC_RESULT_ID} (status: ${KYC_STATUS})"
 echo "Transaction:  ${TXN_ID}"
-echo "Check alert-service logs for SIMULATED ALERT lines."
+echo "See the alert: docker compose logs alert-service | grep 'SIMULATED ALERT'"

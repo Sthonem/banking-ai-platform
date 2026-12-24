@@ -23,3 +23,28 @@ jobs:
         run: pytest
       - name: Validate compose
         run: docker compose config --quiet
+
+  # The README's Quick Start and Smoke Demo, on a machine that has never seen the project.
+  demo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start the stack
+        run: |
+          cp .env.example .env
+          docker compose up --build -d
+      - name: Run the demo
+        run: bash scripts/demo_flow.sh
+      - name: Look for the simulated alert
+        run: |
+          for i in $(seq 1 10); do
+            docker compose logs alert-service | grep "SIMULATED ALERT" && exit 0
+            sleep 1
+          done
+          exit 1
+      - name: Show the logs after a failure
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail 50

@@ -26,6 +26,8 @@ cp .env.example .env
 docker compose up --build
 ```
 
+If a local PostgreSQL already uses port 5432, first set `POSTGRES_HOST_PORT` in `.env` to a free port.
+
 Main entrypoints:
 
 - API Gateway: http://localhost:8080/docs
@@ -46,10 +48,10 @@ Default Grafana credentials are `admin` / `admin`.
 
 ## Local Development
 
-Create a virtualenv and install dependencies:
+Create a virtualenv with Python 3.12 (the pinned spaCy has no build for newer versions) and install dependencies:
 
 ```bash
-python -m venv .venv
+python3.12 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements/dev.txt
 ```
@@ -68,11 +70,19 @@ Docker runtime images keep heavy AI dependencies lean for fast portfolio demos. 
 `requirements/dev.txt` for local AI work, while the containers can run with OCR/regex KYC extraction and fraud fallback
 until you provide the trained model pipeline.
 
-Run one service locally:
+Run one service locally, for example to debug it. Stop its container first, because both use port 8001:
 
 ```bash
+docker compose stop onboarding-service
 PYTHONPATH=services/shared uvicorn app.main:app --app-dir services/onboarding-service --reload --port 8001
 ```
+
+The service is then at http://localhost:8001/docs and uses PostgreSQL and Kafka of the running stack. Documents uploaded
+to it stay pending, because the KYC container cannot see files on your computer. The gateway does not reach it either, so
+start the container again before you run the demo: `docker compose start onboarding-service`.
+
+If you changed `POSTGRES_*` values in `.env`, put
+`DATABASE_URL=postgresql+psycopg://<user>:<password>@localhost:<port>/<db>` in front of the `uvicorn` command.
 
 ## API Coverage
 
@@ -90,14 +100,20 @@ PYTHONPATH=services/shared uvicorn app.main:app --app-dir services/onboarding-se
 
 ## Smoke Demo
 
-After the stack is up, run:
+With the stack running, open a second terminal and run:
 
 ```bash
 bash scripts/demo_flow.sh
 ```
 
-The script registers a user, logs in, creates a high-risk transaction, and lets the Kafka fraud pipeline emit a
-simulated alert.
+The script needs `curl` and `python3`. It registers a user, logs in, uploads a KYC document, creates a high-risk
+transaction, and lets the Kafka fraud pipeline emit a simulated alert:
+
+```bash
+docker compose logs alert-service | grep "SIMULATED ALERT"
+```
+
+CI runs the same steps on a clean machine for every push to `main`.
 
 ## Reliability Patterns
 

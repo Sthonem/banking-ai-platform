@@ -21,8 +21,6 @@ depends_on: str | Sequence[str] | None = None
 def upgrade() -> None:
     user_status = postgresql.ENUM("pending_kyc", "active", "rejected", name="userstatus")
     kyc_status = postgresql.ENUM("pending", "approved", "rejected", name="kycstatus")
-    user_status.create(op.get_bind(), checkfirst=True)
-    kyc_status.create(op.get_bind(), checkfirst=True)
 
     op.create_table(
         "users",
