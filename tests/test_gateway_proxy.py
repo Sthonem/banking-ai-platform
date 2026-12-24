@@ -2,7 +2,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from banking_common.security import create_access_token
+from banking_common.security import create_access_token, decode_token
 
 
 class Upstream:
@@ -75,6 +75,14 @@ def test_get_gives_up_after_three_attempts(send):
 
     assert send("GET", upstream).status_code == 502
     assert len(upstream.requests) == 3
+
+
+def test_the_services_get_the_token_to_see_whose_data_it_may_touch(send):
+    upstream = Upstream(200)
+    send("GET", upstream)
+
+    token = upstream.requests[0].headers["authorization"].removeprefix("Bearer ")
+    assert decode_token(token)["sub"] == "user-1"
 
 
 def test_client_errors_pass_through_unchanged(send):

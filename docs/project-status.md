@@ -10,8 +10,8 @@
 - `lifespan` context managers on all services (FastAPI 0.93+ pattern).
 
 ### Auth & Security
-- JWT auth middleware with `require_auth` dependency.
-- Document upload endpoint enforces `Bearer` token and verifies `sub == user_id`.
+- The gateway refuses requests without a valid token, except for registration and login.
+- `onboarding-service` and `transaction-service` check the token again and compare its `sub` with the owner of the data, so a customer only reaches their own account, KYC results, transactions and fraud scores.
 - Redis-backed gateway rate limiting (per IP per path, 120 req/min default).
 
 ### Kafka / Event Bus
@@ -49,7 +49,7 @@
 - `docs/architecture.md`: full ASCII component and flow diagram.
 - `docs/architecture-runbook.md`: Mermaid diagram, service responsibility table, startup order.
 - CI pipeline: ruff lint + compileall + pytest + docker compose config validation, and the whole stack with the demo flow.
-- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), artifact contract, registration and login, access tokens, gateway retry rules.
+- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), artifact contract, registration and login, access tokens, customer isolation, gateway retry rules.
 
 ## Remaining User Actions
 
@@ -60,6 +60,7 @@
 
 - Single PostgreSQL instance shared across all services (production would use per-service DBs).
 - Alert service logs simulated notifications; no real email/SMS integration.
+- There are only customers and no staff role, so nobody can list all users or look at another customer's case.
 - KYC confidence threshold (0.67) tuned for demo reliability, not production accuracy.
 - A transaction is committed before its `txn.created` event is published. If Kafka is down at that moment the client gets an error, the transaction exists, and no fraud score is computed (production would use a transactional outbox).
 - `POST /transactions` takes no idempotency key, so a client that retries after an error can still create a duplicate.

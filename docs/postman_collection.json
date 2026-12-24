@@ -65,7 +65,7 @@
       }
     },
     {
-      "name": "List Users",
+      "name": "List Users (own account only)",
       "request": {
         "method": "GET",
         "header": [

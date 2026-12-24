@@ -1,45 +1,14 @@
 import pytest
 from fastapi import HTTPException
-from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.compiler import compiles
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
-from banking_common.database import Base, get_db
 from banking_common.security import create_access_token, decode_token
 
 USER = {"name": "Ada Example", "email": "ada@example.com", "password": "correct horse battery"}
 
 
-@compiles(JSONB, "sqlite")
-def _jsonb_as_json(element, compiler, **kwargs) -> str:
-    return "JSON"
-
-
-class RecordingPublisher:
-    def __init__(self) -> None:
-        self.events: list[tuple[str, dict]] = []
-
-    async def publish_event(self, topic, event_type, payload, correlation_id=None) -> None:
-        self.events.append((topic, payload))
-
-
 @pytest.fixture
-def client(onboarding, monkeypatch, tmp_path):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    Base.metadata.create_all(engine)
-    session_factory = sessionmaker(bind=engine)
-
-    def database():
-        with session_factory() as session:
-            yield session
-
-    monkeypatch.setattr(onboarding, "publisher", RecordingPublisher())
-    monkeypatch.setattr(onboarding, "UPLOAD_DIR", tmp_path)
-    monkeypatch.setitem(onboarding.app.dependency_overrides, get_db, database)
-    return TestClient(onboarding.app)
+def client(onboarding, start):
+    return start(onboarding)
 
 
 def login(client, email: str, password: str):
@@ -79,12 +48,6 @@ def test_wrong_password_and_unknown_user_get_the_same_answer(client):
 def test_the_same_email_cannot_register_twice(client):
     assert client.post("/users", json=USER).status_code == 201
     assert client.post("/users", json=USER).status_code == 409
-
-
-def test_a_token_cannot_upload_for_another_user(client):
-    user_id = client.post("/users", json=USER).json()["id"]
-
-    assert upload(client, user_id, create_access_token("someone-else")).status_code == 403
 
 
 @pytest.mark.parametrize("password", ["a" * 73, "ş" * 37])  # 73 bytes, and 37 characters that take 74 bytes

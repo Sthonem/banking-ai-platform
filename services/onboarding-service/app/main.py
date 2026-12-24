@@ -14,7 +14,13 @@ from banking_common.metrics import kyc_requests_total
 from banking_common.models import KycResult, KycStatus, User
 from banking_common.observability import configure_observability
 from banking_common.schemas import KycResultOut, LoginRequest, TokenOut, UserCreate, UserOut
-from banking_common.security import create_access_token, hash_password, require_auth, verify_password
+from banking_common.security import (
+    check_own_account,
+    create_access_token,
+    current_user_id,
+    hash_password,
+    verify_password,
+)
 
 publisher = KafkaPublisher()
 UPLOAD_DIR = Path(os.getenv("UPLOAD_DIR", "/tmp/banking-ai-documents"))
@@ -61,12 +67,16 @@ def list_users(
     limit: int = Query(50, ge=1, le=100),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
+    caller_id: UUID = Depends(current_user_id),
 ) -> list[User]:
-    return db.query(User).order_by(User.created_at.desc()).offset(offset).limit(limit).all()
+    # There are only customers so far, and a customer may only see their own account.
+    query = db.query(User).filter(User.id == caller_id)
+    return query.order_by(User.created_at.desc()).offset(offset).limit(limit).all()
 
 
 @app.get("/users/{user_id}", response_model=UserOut)
-def get_user(user_id: UUID, db: Session = Depends(get_db)) -> User:
+def get_user(user_id: UUID, db: Session = Depends(get_db), caller_id: UUID = Depends(current_user_id)) -> User:
+    check_own_account(user_id, caller_id)
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -87,10 +97,9 @@ async def upload_document(
     request: Request,
     document: UploadFile = File(...),
     db: Session = Depends(get_db),
-    claims: dict = Depends(require_auth),
+    caller_id: UUID = Depends(current_user_id),
 ) -> dict[str, str]:
-    if claims["sub"] != str(user_id):
-        raise HTTPException(status_code=403, detail="Cannot upload documents for another user")
+    check_own_account(user_id, caller_id)
     user = db.get(User, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
@@ -122,15 +131,20 @@ async def upload_document(
 
 
 @app.get("/users/{user_id}/kyc-results", response_model=list[KycResultOut])
-def list_user_kyc_results(user_id: UUID, db: Session = Depends(get_db)) -> list[KycResult]:
+def list_user_kyc_results(
+    user_id: UUID, db: Session = Depends(get_db), caller_id: UUID = Depends(current_user_id)
+) -> list[KycResult]:
+    check_own_account(user_id, caller_id)
     if db.get(User, user_id) is None:
         raise HTTPException(status_code=404, detail="User not found")
     return db.query(KycResult).filter(KycResult.user_id == user_id).order_by(KycResult.created_at.desc()).all()
 
 
 @app.get("/kyc-results/{kyc_result_id}", response_model=KycResultOut)
-def get_kyc_result(kyc_result_id: UUID, db: Session = Depends(get_db)) -> KycResult:
+def get_kyc_result(
+    kyc_result_id: UUID, db: Session = Depends(get_db), caller_id: UUID = Depends(current_user_id)
+) -> KycResult:
     result = db.get(KycResult, kyc_result_id)
-    if result is None:
+    if result is None or result.user_id != caller_id:  # one answer for both, so that nobody can probe for ids
         raise HTTPException(status_code=404, detail="KYC result not found")
     return result

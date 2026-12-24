@@ -98,6 +98,11 @@ If you changed `POSTGRES_*` values in `.env`, put
 - `GET /transactions/{transaction_id}`
 - `GET /transactions/{transaction_id}/fraud-scores`
 
+Everything except registration and login needs the token from the login, and a token only opens its owner's data. The
+services check that themselves, so it also holds for requests that do not come through the gateway: naming somebody
+else's user id is answered with 403, somebody else's KYC result or transaction with 404, and lists only hold the caller's
+own data. There is no staff role yet.
+
 ## Smoke Demo
 
 With the stack running, open a second terminal and run:

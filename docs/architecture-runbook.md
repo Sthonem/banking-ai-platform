@@ -28,7 +28,7 @@ flowchart LR
 ```
 
 1. Client calls `api-gateway`.
-2. Gateway verifies JWT for protected routes, applies Redis rate limiting, and forwards with `x-correlation-id`.
+2. Gateway verifies JWT for protected routes, applies Redis rate limiting, and forwards with `x-correlation-id`. The token goes along, because the services check whose data it may open.
 3. `onboarding-service` persists users and KYC rows, then publishes `user.registered` and `document.uploaded`.
 4. `kyc-ai-service` consumes `document.uploaded`, runs OCR/extraction, updates `kyc_results`, and publishes `user.kyc.completed`.
 5. `transaction-service` persists transactions and publishes `txn.created`.
@@ -39,9 +39,9 @@ flowchart LR
 
 | Service | Owns | Publishes | Consumes |
 | --- | --- | --- | --- |
-| `api-gateway` | Auth boundary, rate limit, routing | - | - |
-| `onboarding-service` | `users`, `kyc_results` intake | `user.registered`, `document.uploaded` | - |
-| `transaction-service` | `transactions` | `txn.created` | - |
+| `api-gateway` | First token check, rate limit, routing | - | - |
+| `onboarding-service` | `users`, `kyc_results` intake, access to them | `user.registered`, `document.uploaded` | - |
+| `transaction-service` | `transactions`, access to them and their scores | `txn.created` | - |
 | `kyc-ai-service` | KYC extraction result updates | `user.kyc.completed` | `document.uploaded` |
 | `fraud-ai-service` | `fraud_scores` | `fraud.detected` | `txn.created` |
 | `alert-service` | Notification simulation | - | `user.kyc.completed`, `fraud.detected` |

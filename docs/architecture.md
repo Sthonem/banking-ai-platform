@@ -97,7 +97,7 @@
        → user.registered event → Kafka
 
   2. POST /onboarding/users/{id}/documents  [requires Bearer token]
-       → JWT sub == user_id enforced
+       → JWT sub == user_id enforced by the service
        → file saved to /tmp/banking-ai-documents
        → kyc_results row created (status: pending)
        → document.uploaded event → Kafka
@@ -109,6 +109,7 @@
        → user.kyc.completed event → Kafka
 
   4. POST /transactions  [requires Bearer token]
+       → JWT sub == user_id enforced by the service
        → transaction row created
        → txn.created event → Kafka
 

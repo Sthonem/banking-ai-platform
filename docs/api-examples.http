@@ -21,7 +21,7 @@ Content-Type: application/json
   "password": "{{password}}"
 }
 
-### List users
+### List users (only your own account, there is no staff role yet)
 GET {{gateway}}/onboarding/users
 Authorization: Bearer {{token}}
 

@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
+from uuid import UUID
 
 import bcrypt
 import jwt
@@ -49,3 +50,16 @@ def require_auth(credentials: HTTPAuthorizationCredentials | None = Depends(bear
     if credentials is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing bearer token")
     return decode_token(credentials.credentials)
+
+
+def current_user_id(claims: dict[str, Any] = Depends(require_auth)) -> UUID:
+    """The customer the token was issued to. Every endpoint with customer data has to compare its records with it."""
+    try:
+        return UUID(claims["sub"])
+    except (KeyError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from exc
+
+
+def check_own_account(user_id: UUID, caller_id: UUID) -> None:
+    if user_id != caller_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="This is not your account")
