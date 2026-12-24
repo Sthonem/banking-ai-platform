@@ -58,17 +58,20 @@ This portfolio version uses one PostgreSQL database to keep local operations sim
 
 ## AI Training Handoff
 
-Fraud training is intentionally outside the runtime path. After training, place the artifact at:
+Fraud training is intentionally outside the runtime path. `python scripts/train_fraud_model.py` writes the artifact to:
 
 ```text
 models/fraud_isolation_forest.joblib
 ```
 
-Or override:
+The script and the service both read another name from `.env`. The container only sees the `models` folder:
 
 ```bash
-FRAUD_MODEL_PATH=/absolute/path/to/fraud_isolation_forest.joblib
+FRAUD_MODEL_PATH=models/another_name.joblib
 ```
+
+`fraud-ai-service` loads it when it starts, so restart the service after training. What the artifact must contain is in
+[models/README.md](../models/README.md).
 
 The expected features are:
 

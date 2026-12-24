@@ -117,7 +117,7 @@
        → Redis INCR velocity key (5-min TTL)
        → derive 6 features from DB + Redis
        → score via IsolationForest (or fallback)
-       → fraud_scores row written with SHAP-style explanation
+       → fraud_scores row written with the three features that raise the score most
        → if score ≥ threshold: fraud.detected event → Kafka
 
   6. alert-service consumes fraud.detected + user.kyc.completed

@@ -56,15 +56,22 @@ python3.12 -m venv .venv
 pip install -r requirements/dev.txt
 ```
 
-Train or refresh the fraud model:
+Train or refresh the fraud model, and let the running service load it:
 
 ```bash
 python scripts/train_fraud_model.py
+docker compose restart fraud-ai-service
 ```
 
-The application no longer auto-trains a fraud model at service startup. Put your trained artifact at
-`models/fraud_isolation_forest.joblib`, or set `FRAUD_MODEL_PATH` to another path. Until then, `fraud-ai-service`
-uses a deterministic fallback scorer so the platform flow remains demoable.
+The model learns from invented customers and thieves: an isolation forest says how unusual a payment is, and a logistic
+regression turns that into the probability that a thief is paying, which is compared with `FRAUD_THRESHOLD`. The script
+also prints how the model does with invented customers that it has not seen: with the default threshold, 95% of the thefts
+raise an alert, and 0.14% of the customers' own payments do (with other random seeds 91 to 99% and 0.10 to 0.33%). That
+says nothing about real payments, see [models/README.md](models/README.md).
+
+The service does not train a model itself. It loads `models/fraud_isolation_forest.joblib`, or the file that
+`FRAUD_MODEL_PATH` names. Without one it uses a simple fallback formula, so the demo also works without training. With the
+default threshold, that formula raises no alert for less than about 4000.
 
 Docker runtime images keep heavy AI dependencies lean for fast portfolio demos. `spaCy` and `SHAP` are included in
 `requirements/dev.txt` for local AI work, while the containers can run with OCR/regex KYC extraction and fraud fallback
@@ -132,8 +139,7 @@ CI runs the same steps on a clean machine for every push to `main`.
 
 - The KYC service uses `pytesseract` when the Tesseract binary is available and falls back to a deterministic text stub for demo reliability.
 - Document uploads are limited by `MAX_DOCUMENT_UPLOAD_BYTES` and stored with collision-resistant names.
-- The fraud service loads `models/fraud_isolation_forest.joblib`; if the model does not exist yet, it uses the deterministic fallback scorer.
-- SHAP is available for local AI experimentation through `requirements/dev.txt`; runtime containers return deterministic top-feature explanations until a trained model/explainer artifact is added.
+- Every fraud score comes with the three features that raise it most. Their contributions are Shapley values: what each feature adds to the score of an ordinary payment. The service calculates them itself, the `shap` package in `requirements/dev.txt` is only for local experiments.
 
 ## More Docs
 

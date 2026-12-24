@@ -60,6 +60,16 @@ def transactions() -> ModuleType:
 
 
 @pytest.fixture
+def fraud() -> ModuleType:
+    return load_service("fraud-ai-service")
+
+
+@pytest.fixture
+def publisher() -> RecordingPublisher:
+    return RecordingPublisher()
+
+
+@pytest.fixture
 def new_session() -> sessionmaker:
     """Opens sessions on an empty in-memory database that lives as long as the test."""
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)

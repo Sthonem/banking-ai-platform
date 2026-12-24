@@ -84,14 +84,17 @@ Produced by `fraud-ai-service` when `score >= FRAUD_THRESHOLD`.
 {
   "transaction_id": "uuid",
   "user_id": "uuid",
-  "score": 0.91,
+  "score": 0.9398,
   "explanation": [
-    {"feature": "amount", "value": 9500.0, "contribution": 9500.0},
-    {"feature": "time_since_last_txn", "value": 120.0, "contribution": 120.0},
-    {"feature": "device_seen_before", "value": 0.0, "contribution": 0.0}
+    {"feature": "amount", "value": 9500.0, "contribution": 0.898},
+    {"feature": "device_seen_before", "value": 0.0, "contribution": 0.0417},
+    {"feature": "time_since_last_txn", "value": 3600.0, "contribution": 0.0}
   ]
 }
 ```
+
+`explanation` holds the three features that raise the score most. `contribution` is what the feature adds to the score of
+an ordinary payment (a Shapley value).
 
 ## Failure Handling
 

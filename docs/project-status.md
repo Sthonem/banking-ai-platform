@@ -30,12 +30,12 @@
 
 ### Fraud Detection Pipeline (Faz 3)
 - `POST /transactions` + `txn.created` → fraud-ai-service → `fraud.detected` Kafka flow.
-- IsolationForest model loading with deterministic fallback scorer.
+- IsolationForest with a logistic calibration to a probability, and a deterministic fallback scorer when no model is there.
 - 6-feature vector: amount, time_since_last_txn, location_change_km, merchant_category_encoded, device_seen_before, txn_count_5min.
-- Redis velocity check: per-user transaction count in a 5-minute sliding window.
-- Top-feature explanation (SHAP-style) saved to `fraud_scores.explanation`.
+- Redis velocity check: per-user transaction count in a 5-minute window that starts with the first payment.
+- The three features that raise the score most, with their Shapley values, saved to `fraud_scores.explanation`.
 - `/model/status` endpoint.
-- `scripts/train_fraud_model.py` with synthetic anomaly data (6 features).
+- `scripts/train_fraud_model.py` invents payment histories of customers and thieves, turns them into features with the same function as the service, and prints the alert rates for customers that the model has not seen.
 
 ### Observability (Faz 4)
 - `prometheus-fastapi-instrumentator` on all services, `/metrics` exposed.
@@ -48,12 +48,12 @@
 - `scripts/demo_flow.sh`: 6-step end-to-end flow (register → login → KYC upload → poll → transaction → poll fraud score).
 - `docs/architecture.md`: full ASCII component and flow diagram.
 - `docs/architecture-runbook.md`: Mermaid diagram, service responsibility table, startup order.
-- CI pipeline: ruff lint + compileall + pytest + docker compose config validation, and the whole stack with the demo flow.
-- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), artifact contract, registration and login, access tokens, customer isolation, gateway retry rules.
+- CI pipeline: ruff lint + compileall + pytest + docker compose config validation, and the whole stack with the demo flow, first with the fallback scorer and then with a trained model.
+- Unit tests: event roundtrip, unknown event type, KYC extraction, fraud fallback (high/low risk), trained model (alerts, reasons, alert rates, same features in training and service), artifact contract, registration and login, access tokens, customer isolation, gateway retry rules.
 
 ## Remaining User Actions
 
-- Optional: run `make train` to generate `models/fraud_isolation_forest.joblib`. The demo works without it, with the fallback scorer.
+- Optional: run `make train` to generate `models/fraud_isolation_forest.joblib`. Then restart `fraud-ai-service`. The demo works without it, with the fallback scorer.
 - Capture Grafana / Zipkin screenshots for portfolio presentation after `make up && make demo`.
 
 ## Known Limitations (Intentional for Portfolio Scope)
@@ -63,5 +63,6 @@
 - There are only customers and no staff role, so nobody can list all users or look at another customer's case.
 - KYC confidence threshold (0.67) tuned for demo reliability, not production accuracy.
 - A transaction is committed before its `txn.created` event is published. If Kafka is down at that moment the client gets an error, the transaction exists, and no fraud score is computed (production would use a transactional outbox).
+- A fraud score is committed before its `fraud.detected` event is published, too. If Kafka is down at that moment, the retry skips the transaction as already handled, and no alert is sent.
 - `POST /transactions` takes no idempotency key, so a client that retries after an error can still create a duplicate.
-- PaySim dataset not used; fraud model trains on synthetic data with realistic distributions.
+- PaySim dataset not used; the fraud model trains on invented customers, so its alert rates say nothing about real payments.

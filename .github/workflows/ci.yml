@@ -43,6 +43,21 @@ jobs:
             sleep 1
           done
           exit 1
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Train the fraud model and run the demo with it
+        run: |
+          pip install -r requirements/fraud.txt
+          python scripts/train_fraud_model.py
+          docker compose restart fraud-ai-service
+          bash scripts/demo_flow.sh
+          docker compose exec -T fraud-ai-service curl -s localhost:8000/model/status | grep '"model_loaded":true'
+          for i in $(seq 1 10); do
+            [ "$(docker compose logs alert-service | grep -c "SIMULATED ALERT")" -ge 2 ] && exit 0
+            sleep 1
+          done
+          exit 1
       - name: Show the logs after a failure
         if: failure()
         run: |

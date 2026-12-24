@@ -13,9 +13,12 @@ from banking_common.database import SessionLocal
 from banking_common.events import TransactionCreatedPayload, parse_event
 from banking_common.fraud import (
     FEATURE_NAMES,
-    encode_merchant_category,
-    explain,
+    ORDINARY,
+    VELOCITY_WINDOW_SECONDS,
     fallback_score,
+    features_of,
+    model_scores,
+    score_with_reasons,
     validate_model_artifact,
 )
 from banking_common.idempotency import mark_event_processed
@@ -23,8 +26,6 @@ from banking_common.kafka import KafkaPublisher, consume_forever
 from banking_common.metrics import fraud_detected_total, fraud_score_histogram
 from banking_common.models import FraudScore, Transaction
 from banking_common.observability import configure_observability
-
-VELOCITY_WINDOW_SECONDS = 300  # 5 dakika
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("fraud-ai-service")
@@ -65,9 +66,13 @@ def load_model() -> dict:
         logger.warning("joblib is not installed; ignoring %s and using deterministic fallback scorer", model_path)
         return {"model": None, "scaler": None, "feature_names": FEATURE_NAMES}
     try:
-        return validate_model_artifact(joblib.load(model_path))
-    except ValueError as exc:
-        raise RuntimeError(f"Invalid fraud artifact at {model_path}: {exc}") from exc
+        trained = validate_model_artifact(joblib.load(model_path))
+        model_scores(trained, [ORDINARY])  # a file from another scikit-learn version can load and still not score
+    except Exception as exc:
+        raise RuntimeError(
+            f"Invalid fraud artifact at {model_path}: {exc!r}. Train it again with scripts/train_fraud_model.py"
+        ) from exc
+    return trained
 
 
 async def get_velocity_count(user_id: str) -> int:
@@ -87,42 +92,23 @@ async def get_velocity_count(user_id: str) -> int:
 async def derive_features(db: Session, txn: Transaction) -> list[float]:
     previous = (
         db.query(Transaction)
-        .filter(Transaction.user_id == txn.user_id, Transaction.id != txn.id)
+        .filter(
+            Transaction.user_id == txn.user_id,
+            Transaction.id != txn.id,
+            Transaction.created_at <= txn.created_at,  # events can arrive late, when the next payment is already there
+        )
         .order_by(Transaction.created_at.desc())
         .first()
     )
-    if previous:
-        delta = txn.created_at - previous.created_at
-        time_since_last = max(delta.total_seconds(), 1)
-        device_seen_before = int(previous.device_id == txn.device_id)
-        location_change = 0 if previous.location == txn.location else 650
-    else:
-        time_since_last = 86400
-        device_seen_before = 0
-        location_change = 0
-
-    txn_count_5min = await get_velocity_count(str(txn.user_id))
-
-    return [
-        float(txn.amount),
-        float(time_since_last),
-        float(location_change),
-        float(encode_merchant_category(txn.merchant_category)),
-        float(device_seen_before),
-        float(txn_count_5min),
-    ]
+    return features_of(txn, previous, await get_velocity_count(str(txn.user_id)))
 
 
 def score_transaction(features: list[float]) -> tuple[float, list[dict]]:
     if artifact is None:
         raise RuntimeError("Fraud model artifact not loaded yet")
-    if artifact.get("model") is None or artifact.get("scaler") is None:
-        score = fallback_score(features)
-        return round(float(score), 4), explain(features, artifact["feature_names"])
-    scaled = artifact["scaler"].transform([features])
-    raw = float(artifact["model"].decision_function(scaled)[0])
-    score = max(0.0, min(1.0, 1 - ((raw + 0.25) / 0.5)))
-    return round(score, 4), explain(features, artifact["feature_names"])
+    if artifact.get("model") is None:
+        return score_with_reasons(features, lambda rows: [fallback_score(row) for row in rows])
+    return score_with_reasons(features, lambda rows: model_scores(artifact, rows))
 
 
 async def handle_event(topic: str, payload: dict) -> None:
