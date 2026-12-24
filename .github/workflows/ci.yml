@@ -58,6 +58,11 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Stop everything at once, as when Docker quits, and start it again
+        run: |
+          docker stop $(docker compose ps -q)
+          docker compose up -d
+          bash scripts/demo_flow.sh
       - name: Show the logs after a failure
         if: failure()
         run: |

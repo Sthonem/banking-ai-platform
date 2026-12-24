@@ -31,11 +31,26 @@ services:
     environment:
       ZOOKEEPER_CLIENT_PORT: 2181
       ZOOKEEPER_TICK_TIME: 2000
+      KAFKA_OPTS: -Dzookeeper.4lw.commands.whitelist=dump  # Kafka asks for it below
     ports:
       - "2181:2181"
 
   kafka:
     image: confluentinc/cp-kafka:7.6.1
+    # Kafka waits until ZooKeeper answers and knows of no Kafka, because it would stop for good in two cases:
+    # - ZooKeeper opens its port before it is ready, and a client that comes in between may never get an answer.
+    # - When everything stops at once, for example with Docker itself, ZooKeeper believes for up to 20 seconds after the
+    #   next start that the old Kafka is still there, and a new one finds its place taken.
+    command:
+      - bash
+      - -c
+      - |
+        for try in {1..80}; do
+          echo dump | timeout 3 nc zookeeper 2181 | grep -q 'Ephemerals (0)' && exec /etc/confluent/docker/run
+          echo "Waiting until ZooKeeper answers and has forgotten the last Kafka"
+          sleep 1
+        done
+        exit 1
     depends_on:
       - zookeeper
     ports:

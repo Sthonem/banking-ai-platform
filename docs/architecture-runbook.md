@@ -94,15 +94,16 @@ Until a trained artifact exists, the runtime fallback scorer keeps the Kafka flo
 - `x-correlation-id` is propagated through gateway requests and Kafka events.
 - Zipkin endpoint is configured through `ZIPKIN_ENDPOINT`.
 
-## Docker Validation Later
+## Start Order
 
-When returning to Docker validation, use this order:
+`docker compose up -d` is enough, because the containers wait for each other:
 
-```bash
-docker compose pull postgres redis zookeeper kafka
-docker compose up -d postgres redis zookeeper kafka
-docker compose up -d migration onboarding-service transaction-service api-gateway
-docker compose up -d kyc-ai-service fraud-ai-service alert-service
-docker compose up -d prometheus grafana zipkin
-bash scripts/demo_flow.sh
-```
+1. The migration runs when PostgreSQL is ready, and Kafka waits until ZooKeeper answers.
+2. The services start when the migration is done and Kafka is ready.
+
+When everything stopped at once, for example because Docker was closed while the stack was running, ZooKeeper believes for
+up to 20 seconds that the old Kafka is still there. Kafka waits for that, so the next start takes longer.
+
+To restart everything, use `docker compose stop` and then `docker compose up -d`. `docker compose restart` keeps no order,
+so the services are back before Kafka and cannot reach it. Most of them stop. `alert-service` keeps running but receives
+nothing, and `docker compose up -d` alone does not repair that.
